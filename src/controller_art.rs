@@ -59,8 +59,8 @@ fn render_svg(state: &PadState) -> Vec<u8> {
     TEMPLATE
         .replace("__STYLE_DPAD_UP__", style_for(b.dpad_up, c))
         .replace("__STYLE_DPAD_DOWN__", style_for(b.dpad_down, c))
-        .replace("__STYLE_DPAD_LEFT__", style_for(b.dpad_left, c))
-        .replace("__STYLE_DPAD_RIGHT__", style_for(b.dpad_right, c))
+        .replace("__STYLE_DPAD_LEFT__", style_for(b.dpad_right, c))
+        .replace("__STYLE_DPAD_RIGHT__", style_for(b.dpad_left, c))
         .replace("__STYLE_CROSS__", style_for(b.south, c))
         .replace("__STYLE_CIRCLE__", style_for(b.east, c))
         .replace("__STYLE_SQUARE__", style_for(b.west, c))
