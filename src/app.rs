@@ -7,7 +7,8 @@ use std::time::Duration;
 
 use crate::dsctl::{self, Battery, Device, Info};
 use crate::pad::{self, PadState};
-use crate::trigger::{Trigger, TriggerKind, TriggerParams};
+use crate::touch::{self, TouchUpdate};
+use crate::trigger::{BowPreset, Trigger, TriggerKind, TriggerParams, WeaponPreset};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MicLed {
@@ -128,6 +129,8 @@ pub enum Message {
     TriggerTargetChanged(Trigger),
     TriggerKindChanged(TriggerKind),
     TriggerParamChanged(TriggerParamField, u8),
+    WeaponPresetChanged(WeaponPreset),
+    BowPresetChanged(BowPreset),
     TriggerTick(u64),
 
     PowerOff,
@@ -135,6 +138,7 @@ pub enum Message {
     CmdDone(Result<String, String>),
 
     Pad(gilrs::Event),
+    Touch(TouchUpdate),
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -192,6 +196,8 @@ pub struct App {
 
     trigger_target: Trigger,
     trigger_params: TriggerParams,
+    weapon_preset: WeaponPreset,
+    bow_preset: BowPreset,
 
     lightbar_gen: u64,
     attenuation_gen: u64,
@@ -230,6 +236,8 @@ impl App {
             atten_trigger: 0,
             trigger_target: Trigger::Both,
             trigger_params: TriggerParams::default(),
+            weapon_preset: WeaponPreset::Custom,
+            bow_preset: BowPreset::Custom,
             lightbar_gen: 0,
             attenuation_gen: 0,
             trigger_gen: 0,
@@ -255,7 +263,7 @@ impl App {
     }
 
     pub fn subscription(&self) -> Subscription<Message> {
-        pad::subscription()
+        Subscription::batch([pad::subscription(), touch::subscription()])
     }
 
     pub fn update(&mut self, msg: Message) -> Task<Message> {
@@ -412,20 +420,70 @@ impl App {
                 match field {
                     F::FeedbackPos => p.feedback_pos = v,
                     F::FeedbackStrength => p.feedback_strength = v,
-                    F::WeaponStart => p.weapon_start = v,
-                    F::WeaponStop => p.weapon_stop = v,
+                    F::WeaponStart => {
+                        p.weapon_start = v;
+                        if p.weapon_stop <= v {
+                            p.weapon_stop = (v + 1).min(8);
+                        }
+                    }
+                    F::WeaponStop => {
+                        p.weapon_stop = v;
+                        if p.weapon_start >= v {
+                            p.weapon_start = v.saturating_sub(1).max(2);
+                        }
+                    }
                     F::WeaponStrength => p.weapon_strength = v,
-                    F::BowStart => p.bow_start = v,
-                    F::BowStop => p.bow_stop = v,
+                    F::BowStart => {
+                        p.bow_start = v;
+                        if p.bow_stop <= v {
+                            p.bow_stop = (v + 1).min(8);
+                        }
+                    }
+                    F::BowStop => {
+                        p.bow_stop = v;
+                        if p.bow_start >= v {
+                            p.bow_start = v.saturating_sub(1).max(1);
+                        }
+                    }
                     F::BowStrength => p.bow_strength = v,
                     F::BowSnap => p.bow_snap = v,
-                    F::GallopStart => p.gallop_start = v,
-                    F::GallopStop => p.gallop_stop = v,
-                    F::GallopFoot1 => p.gallop_foot1 = v,
-                    F::GallopFoot2 => p.gallop_foot2 = v,
+                    F::GallopStart => {
+                        p.gallop_start = v;
+                        if p.gallop_stop <= v {
+                            p.gallop_stop = (v + 1).min(9);
+                        }
+                    }
+                    F::GallopStop => {
+                        p.gallop_stop = v;
+                        if p.gallop_start >= v {
+                            p.gallop_start = v.saturating_sub(1);
+                        }
+                    }
+                    F::GallopFoot1 => {
+                        p.gallop_foot1 = v;
+                        if p.gallop_foot2 <= v {
+                            p.gallop_foot2 = (v + 1).min(7);
+                        }
+                    }
+                    F::GallopFoot2 => {
+                        p.gallop_foot2 = v;
+                        if p.gallop_foot1 >= v {
+                            p.gallop_foot1 = v.saturating_sub(1);
+                        }
+                    }
                     F::GallopFreq => p.gallop_freq = v,
-                    F::MachineStart => p.machine_start = v,
-                    F::MachineStop => p.machine_stop = v,
+                    F::MachineStart => {
+                        p.machine_start = v;
+                        if p.machine_stop <= v {
+                            p.machine_stop = (v + 1).min(9);
+                        }
+                    }
+                    F::MachineStop => {
+                        p.machine_stop = v;
+                        if p.machine_start >= v {
+                            p.machine_start = v.saturating_sub(1).max(1);
+                        }
+                    }
                     F::MachineA => p.machine_a = v,
                     F::MachineB => p.machine_b = v,
                     F::MachineFreq => p.machine_freq = v,
@@ -434,6 +492,18 @@ impl App {
                     F::VibAmp => p.vib_amp = v,
                     F::VibFreq => p.vib_freq = v,
                 }
+                self.weapon_preset = WeaponPreset::Custom;
+                self.bow_preset = BowPreset::Custom;
+                self.debounce_trigger()
+            }
+            Message::WeaponPresetChanged(preset) => {
+                self.weapon_preset = preset;
+                preset.apply_to(&mut self.trigger_params);
+                self.debounce_trigger()
+            }
+            Message::BowPresetChanged(preset) => {
+                self.bow_preset = preset;
+                preset.apply_to(&mut self.trigger_params);
                 self.debounce_trigger()
             }
             Message::TriggerTick(token) => {
@@ -446,6 +516,10 @@ impl App {
             Message::PowerOff => self.spawn(vec!["power-off".into()]),
             Message::Pad(ev) => {
                 self.pad.apply(&ev.event);
+                Task::none()
+            }
+            Message::Touch(t) => {
+                self.pad.apply_touch(&t);
                 Task::none()
             }
             Message::CmdDone(Ok(s)) => {
@@ -789,6 +863,18 @@ impl App {
             }
             TriggerKind::Weapon => {
                 col = col
+                    .push(
+                        row![
+                            text("Preset").width(Length::Fixed(120.0)),
+                            pick_list(
+                                WeaponPreset::ALL.as_slice(),
+                                Some(self.weapon_preset),
+                                Message::WeaponPresetChanged,
+                            ),
+                        ]
+                        .spacing(8)
+                        .align_y(iced::Alignment::Center),
+                    )
                     .push(trig_slider("Start", p.weapon_start, 2..=7, F::WeaponStart))
                     .push(trig_slider("Stop", p.weapon_stop, 3..=8, F::WeaponStop))
                     .push(trig_slider(
@@ -800,6 +886,18 @@ impl App {
             }
             TriggerKind::Bow => {
                 col = col
+                    .push(
+                        row![
+                            text("Preset").width(Length::Fixed(120.0)),
+                            pick_list(
+                                BowPreset::ALL.as_slice(),
+                                Some(self.bow_preset),
+                                Message::BowPresetChanged,
+                            ),
+                        ]
+                        .spacing(8)
+                        .align_y(iced::Alignment::Center),
+                    )
                     .push(trig_slider("Start", p.bow_start, 0..=8, F::BowStart))
                     .push(trig_slider("Stop", p.bow_stop, 0..=8, F::BowStop))
                     .push(trig_slider("Strength", p.bow_strength, 0..=8, F::BowStrength))

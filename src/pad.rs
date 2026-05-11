@@ -5,6 +5,7 @@ use iced::futures::{SinkExt, Stream};
 use iced::{stream, Subscription};
 
 use crate::app::Message;
+use crate::touch::TouchUpdate;
 
 #[derive(Debug, Clone, Default)]
 pub struct PadState {
@@ -14,6 +15,7 @@ pub struct PadState {
     pub l2: f32,
     pub r2: f32,
     pub buttons: ButtonSet,
+    pub touches: [Option<(f32, f32)>; 2],
 }
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -63,6 +65,10 @@ impl PadState {
             }
             _ => {}
         }
+    }
+
+    pub fn apply_touch(&mut self, t: &TouchUpdate) {
+        self.touches = t.slots;
     }
 
     fn set_button(&mut self, b: Button, on: bool) {

@@ -29,6 +29,12 @@ fn style_for(active: bool, connected: bool) -> &'static str {
 const TRIGGER_TOP: f32 = 5.869;
 const TRIGGER_BOTTOM: f32 = 116.785;
 
+const TOUCHPAD_X_MIN: f32 = 340.0;
+const TOUCHPAD_X_MAX: f32 = 778.0;
+const TOUCHPAD_Y_MIN: f32 = 160.0;
+const TOUCHPAD_Y_MAX: f32 = 380.0;
+const TOUCH_DOT_R: f32 = 18.0;
+
 fn render_svg(state: &PadState) -> Vec<u8> {
     let b = &state.buttons;
     let c = state.connected;
@@ -136,6 +142,14 @@ impl<'a> Program<Message, Theme, Renderer> for Highlights<'a> {
             line,
             accent,
         );
+
+        for touch in self.state.touches.iter().flatten() {
+            let sx = TOUCHPAD_X_MIN + touch.0 * (TOUCHPAD_X_MAX - TOUCHPAD_X_MIN);
+            let sy = TOUCHPAD_Y_MIN + touch.1 * (TOUCHPAD_Y_MAX - TOUCHPAD_Y_MIN);
+            let dot = Path::circle(Point::new(sx, sy), TOUCH_DOT_R);
+            frame.fill(&dot, accent);
+            frame.stroke(&dot, stroke(line, 2.0));
+        }
 
         if !connected {
             let label = canvas::Text {
