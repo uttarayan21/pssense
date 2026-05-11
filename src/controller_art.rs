@@ -40,9 +40,9 @@ fn render_svg(state: &PadState) -> Vec<u8> {
     };
 
     let trigger_height = TRIGGER_BOTTOM - TRIGGER_TOP;
-    let l2_h = trigger_height * state.l2.clamp(0.0, 1.0);
+    let l2_h = (trigger_height * state.l2.clamp(0.0, 1.0)).max(0.01);
     let l2_y = TRIGGER_BOTTOM - l2_h;
-    let r2_h = trigger_height * state.r2.clamp(0.0, 1.0);
+    let r2_h = (trigger_height * state.r2.clamp(0.0, 1.0)).max(0.01);
     let r2_y = TRIGGER_BOTTOM - r2_h;
 
     let trigger_fill_l = if c && state.l2 > 0.001 {
@@ -172,7 +172,7 @@ fn draw_stick_cap(
 ) {
     let inner_r = 57.193;
     let travel = 30.0;
-    let cap_center = Point::new(center.x + axis.0 * travel, center.y + axis.1 * travel);
+    let cap_center = Point::new(center.x + axis.0 * travel, center.y - axis.1 * travel);
     let cap = Path::circle(cap_center, inner_r);
 
     let fill = if pressed {
