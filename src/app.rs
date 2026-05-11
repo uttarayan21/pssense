@@ -108,7 +108,6 @@ pub enum Message {
     LightbarColorCancel,
     LightbarColorSubmit(Color),
     LightbarBrightness(u8),
-    ApplyLightbar,
     LightbarTick(u64),
 
     PlayerLeds(u8),
@@ -124,13 +123,11 @@ pub enum Message {
 
     AttenRumble(u8),
     AttenTrigger(u8),
-    ApplyAttenuation,
     AttenuationTick(u64),
 
     TriggerTargetChanged(Trigger),
     TriggerKindChanged(TriggerKind),
     TriggerParamChanged(TriggerParamField, u8),
-    ApplyTrigger,
     TriggerTick(u64),
 
     PowerOff,
@@ -345,7 +342,6 @@ impl App {
                 self.lightbar_brightness = v;
                 self.debounce_lightbar()
             }
-            Message::ApplyLightbar => self.apply_lightbar(),
             Message::LightbarTick(token) => {
                 if token == self.lightbar_gen {
                     self.apply_lightbar()
@@ -395,7 +391,6 @@ impl App {
                 self.atten_trigger = v;
                 self.debounce_attenuation()
             }
-            Message::ApplyAttenuation => self.apply_attenuation(),
             Message::AttenuationTick(token) => {
                 if token == self.attenuation_gen {
                     self.apply_attenuation()
@@ -441,7 +436,6 @@ impl App {
                 }
                 self.debounce_trigger()
             }
-            Message::ApplyTrigger => self.apply_trigger(),
             Message::TriggerTick(token) => {
                 if token == self.trigger_gen {
                     self.apply_trigger()
@@ -653,8 +647,6 @@ impl App {
             row![
                 text("Color").width(Length::Fixed(120.0)),
                 picker,
-                Space::new().width(Length::Fill),
-                button("Apply color").on_press(Message::ApplyLightbar),
             ]
             .spacing(8)
             .align_y(iced::Alignment::Center),
@@ -753,10 +745,6 @@ impl App {
             text("Attenuation").size(18),
             slider_row("Rumble", self.atten_rumble, 0..=7, Message::AttenRumble),
             slider_row("Trigger", self.atten_trigger, 0..=7, Message::AttenTrigger),
-            row![
-                Space::new().width(Length::Fill),
-                button("Apply attenuation").on_press(Message::ApplyAttenuation),
-            ],
         ]
         .spacing(6)
         .into()
@@ -847,14 +835,7 @@ impl App {
             }
         }
 
-        col.push(
-            row![
-                Space::new().width(Length::Fill),
-                button("Apply trigger").on_press(Message::ApplyTrigger),
-            ]
-            .spacing(8),
-        )
-        .into()
+        col.into()
     }
 }
 
