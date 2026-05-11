@@ -1,4 +1,4 @@
-use evdev::{AbsoluteAxisCode, Device, EventSummary, SynchronizationCode};
+use evdev::{AbsoluteAxisCode, Device, EventSummary, KeyCode, SynchronizationCode};
 use iced::futures::{SinkExt, Stream};
 use iced::{stream, Subscription};
 
@@ -9,9 +9,10 @@ const DS_PRODUCT: u16 = 0x0ce6;
 const TP_X_MAX: f32 = 1919.0;
 const TP_Y_MAX: f32 = 1079.0;
 
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct TouchUpdate {
     pub slots: [Option<(f32, f32)>; 2],
+    pub clicked: bool,
 }
 
 #[derive(Default, Clone, Copy)]
@@ -71,6 +72,7 @@ fn touch_stream() -> impl Stream<Item = Message> {
 
         let mut slots: [Slot; 2] = [Slot::default(); 2];
         let mut current: usize = 0;
+        let mut clicked = false;
         let mut last_emitted = TouchUpdate::default();
 
         loop {
@@ -83,6 +85,9 @@ fn touch_stream() -> impl Stream<Item = Message> {
             };
 
             match ev.destructure() {
+                EventSummary::Key(_, KeyCode::BTN_LEFT, value) => {
+                    clicked = value != 0;
+                }
                 EventSummary::AbsoluteAxis(_, code, value) => match code {
                     AbsoluteAxisCode::ABS_MT_SLOT => {
                         if (value as usize) < slots.len() {
@@ -119,8 +124,9 @@ fn touch_stream() -> impl Stream<Item = Message> {
                 EventSummary::Synchronization(_, SynchronizationCode::SYN_REPORT, _) => {
                     let snapshot = TouchUpdate {
                         slots: [slots[0].point(), slots[1].point()],
+                        clicked,
                     };
-                    if snapshot.slots != last_emitted.slots {
+                    if snapshot != last_emitted {
                         last_emitted = snapshot;
                         if out.send(Message::Touch(snapshot)).await.is_err() {
                             return;

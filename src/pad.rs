@@ -16,6 +16,7 @@ pub struct PadState {
     pub r2: f32,
     pub buttons: ButtonSet,
     pub touches: [Option<(f32, f32)>; 2],
+    pub touchpad_clicked: bool,
 }
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -69,6 +70,7 @@ impl PadState {
 
     pub fn apply_touch(&mut self, t: &TouchUpdate) {
         self.touches = t.slots;
+        self.touchpad_clicked = t.clicked;
     }
 
     fn set_button(&mut self, b: Button, on: bool) {

@@ -81,6 +81,7 @@ fn render_svg(state: &PadState) -> Vec<u8> {
         .replace("__L2_CLIP_H__", &format!("{l2_h:.3}"))
         .replace("__R2_CLIP_Y__", &format!("{r2_y:.3}"))
         .replace("__R2_CLIP_H__", &format!("{r2_h:.3}"))
+        .replace("__STYLE_TOUCHPAD__", style_for(state.touchpad_clicked, c))
         .replace("__STYLE_CREATE__", style_for(b.select, c))
         .replace("__STYLE_OPTIONS__", style_for(b.start, c))
         .replace("__STYLE_PS_FILL__", ps_fill)
