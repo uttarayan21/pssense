@@ -1,11 +1,12 @@
 use iced::widget::{
     button, checkbox, column, container, pick_list, row, rule, scrollable, slider, text, Space,
 };
-use iced::{Color, Element, Length, Task, Theme};
+use iced::{Color, Element, Length, Subscription, Task, Theme};
 use iced_aw::color_picker;
 use std::time::Duration;
 
 use crate::dsctl::{self, Battery, Device, Info};
+use crate::pad::{self, PadState};
 use crate::trigger::{Trigger, TriggerKind, TriggerParams};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -135,6 +136,8 @@ pub enum Message {
     PowerOff,
 
     CmdDone(Result<String, String>),
+
+    Pad(gilrs::Event),
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -199,6 +202,8 @@ pub struct App {
 
     show_color_picker: bool,
 
+    pad: PadState,
+
     status: String,
     busy: bool,
 }
@@ -232,6 +237,7 @@ impl App {
             attenuation_gen: 0,
             trigger_gen: 0,
             show_color_picker: false,
+            pad: PadState::default(),
             status: String::new(),
             busy: false,
         };
@@ -249,6 +255,10 @@ impl App {
 
     pub fn theme(&self) -> Theme {
         Theme::Dark
+    }
+
+    pub fn subscription(&self) -> Subscription<Message> {
+        pad::subscription()
     }
 
     pub fn update(&mut self, msg: Message) -> Task<Message> {
@@ -440,6 +450,10 @@ impl App {
                 }
             }
             Message::PowerOff => self.spawn(vec!["power-off".into()]),
+            Message::Pad(ev) => {
+                self.pad.apply(&ev.event);
+                Task::none()
+            }
             Message::CmdDone(Ok(s)) => {
                 self.busy = false;
                 let trimmed = s.trim();
@@ -495,6 +509,7 @@ impl App {
         .size(12);
 
         let body = column![
+            crate::controller_art::view(&self.pad),
             header,
             rule::horizontal(2),
             info,

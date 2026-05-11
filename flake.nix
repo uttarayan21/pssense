@@ -67,6 +67,7 @@
             libxcursor
             libxi
             libxrandr
+            udev
           ];
 
         commonArgs = rec {
