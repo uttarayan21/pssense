@@ -1,0 +1,14 @@
+[package]
+name = "pssense"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "iced GUI wrapper around dualsensectl."
+
+[dependencies]
+iced = { version = "0.13", features = ["tokio", "advanced"] }
+tokio = { version = "1", features = ["process", "io-util", "rt-multi-thread", "macros"] }
+error-stack = "0.7"
+thiserror = "2.0"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
