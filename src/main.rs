@@ -12,5 +12,6 @@ fn main() -> iced::Result {
         .title(App::title)
         .theme(App::theme)
         .subscription(App::subscription)
+        .antialiasing(true)
         .run()
 }

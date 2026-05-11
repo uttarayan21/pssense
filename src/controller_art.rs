@@ -7,13 +7,13 @@ use crate::pad::PadState;
 
 const VIEW_W: f32 = 1117.0;
 const VIEW_H: f32 = 892.0;
-const PANEL_HEIGHT: f32 = 320.0;
+const PANEL_HEIGHT: f32 = 420.0;
 
 const TEMPLATE: &str = include_str!("../assets/dualsense.svg");
 
-const STYLE_OFF: &str = "fill:none;stroke:#cccccc;stroke-width:4px;";
-const STYLE_ON: &str = "fill:#5cb6ff;stroke:#5cb6ff;stroke-width:4px;";
-const STYLE_DIM: &str = "fill:none;stroke:#555555;stroke-width:4px;";
+const STYLE_OFF: &str = "fill:none;stroke:#cccccc;stroke-width:6px;";
+const STYLE_ON: &str = "fill:#5cb6ff;stroke:#5cb6ff;stroke-width:6px;";
+const STYLE_DIM: &str = "fill:none;stroke:#555555;stroke-width:6px;";
 const PS_FILL_OFF: &str = "fill:#cccccc;fill-rule:nonzero;";
 const PS_FILL_ON: &str = "fill:#5cb6ff;fill-rule:nonzero;";
 const PS_FILL_DIM: &str = "fill:#555555;fill-rule:nonzero;";
