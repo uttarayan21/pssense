@@ -3,6 +3,7 @@
 An [iced](https://iced.rs/) GUI wrapper around [`dualsensectl`](https://github.com/nowrep/dualsensectl) for configuring DualSense controllers on Linux.
 
 ![pssense screenshot](assets/screenshot.png)
+![pssense touchpad screenshot](assets/screenshot2.png)
 
 ## ⚠️ Fully AI-generated ⚠️
 
