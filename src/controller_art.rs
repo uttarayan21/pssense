@@ -1,18 +1,22 @@
 use iced::border::Radius;
-use iced::widget::canvas::{self, Frame, Geometry, Path, Program, Stroke};
+use iced::widget::canvas::{self, Frame, Geometry, LineCap, LineJoin, Path, Program, Stroke};
+use iced::widget::{stack, svg};
 use iced::{mouse, Color, Element, Length, Point, Rectangle, Renderer, Size, Theme};
 
 use crate::app::Message;
 use crate::pad::PadState;
 
-const VIEW_W: f32 = 400.0;
-const VIEW_H: f32 = 220.0;
+const VIEW_W: f32 = 1117.0;
+const VIEW_H: f32 = 892.0;
+const PANEL_HEIGHT: f32 = 320.0;
 
-pub struct Controller<'a> {
+const BODY_SVG: &[u8] = include_bytes!("../assets/dualsense.svg");
+
+pub struct Highlights<'a> {
     pub state: &'a PadState,
 }
 
-impl<'a> Program<Message, Theme, Renderer> for Controller<'a> {
+impl<'a> Program<Message, Theme, Renderer> for Highlights<'a> {
     type State = ();
 
     fn draw(
@@ -25,118 +29,134 @@ impl<'a> Program<Message, Theme, Renderer> for Controller<'a> {
     ) -> Vec<Geometry<Renderer>> {
         let mut frame = Frame::new(renderer, bounds.size());
         let scale = (bounds.width / VIEW_W).min(bounds.height / VIEW_H);
-        let offset_x = (bounds.width - VIEW_W * scale) * 0.5;
-        let offset_y = (bounds.height - VIEW_H * scale) * 0.5;
-        frame.translate(iced::Vector::new(offset_x, offset_y));
+        let ox = (bounds.width - VIEW_W * scale) * 0.5;
+        let oy = (bounds.height - VIEW_H * scale) * 0.5;
+        frame.translate(iced::Vector::new(ox, oy));
         frame.scale(scale);
 
         let palette = theme.extended_palette();
         let connected = self.state.connected;
-        let shell = palette.background.weak.color;
-        let well = palette.background.strong.color;
-        let outline = palette.background.weakest.color;
-        let muted_text = palette.background.base.text;
-        let active = palette.primary.base.color;
-        let dim = |c: Color| {
-            let f = if connected { 1.0 } else { 0.4 };
-            Color::from_rgba(c.r * f + (1.0 - f) * 0.2, c.g * f + (1.0 - f) * 0.2, c.b * f + (1.0 - f) * 0.2, c.a)
+        let accent = palette.primary.base.color;
+        let accent = if connected {
+            accent
+        } else {
+            Color { a: 0.35, ..accent }
+        };
+        let line = palette.background.base.text;
+        let line = Color {
+            a: if connected { 0.85 } else { 0.3 },
+            ..line
         };
 
-        let body = Path::rounded_rectangle(
-            Point::new(40.0, 50.0),
-            Size::new(320.0, 110.0),
-            Radius::new(28.0),
-        );
-        frame.fill(&body, dim(shell));
-        let left_grip = Path::circle(Point::new(110.0, 165.0), 45.0);
-        let right_grip = Path::circle(Point::new(290.0, 165.0), 45.0);
-        frame.fill(&left_grip, dim(shell));
-        frame.fill(&right_grip, dim(shell));
+        let b = &self.state.buttons;
 
-        let touchpad = Path::rounded_rectangle(
-            Point::new(150.0, 60.0),
-            Size::new(100.0, 36.0),
-            Radius::new(8.0),
-        );
-        frame.fill(&touchpad, dim(well));
-        frame.stroke(
-            &touchpad,
-            Stroke::default().with_color(dim(outline)).with_width(1.0),
-        );
+        // Face buttons (svg circles at these centers, r=34.957)
+        let face_r = 34.957;
+        for (cx, cy, on) in [
+            (934.0, 288.0, b.north),
+            (1004.0, 358.0, b.east),
+            (934.0, 428.0, b.south),
+            (864.0, 358.0, b.west),
+        ] {
+            if on {
+                frame.fill(&Path::circle(Point::new(cx, cy), face_r), accent);
+            }
+        }
 
-        let buttons = &self.state.buttons;
+        // D-pad approximated bounding boxes (matches the svg paths visually).
+        let dpad_arms = [
+            (b.dpad_up, 144.0, 251.0, 70.0, 90.0),
+            (b.dpad_down, 144.0, 382.0, 70.0, 90.0),
+            (b.dpad_left, 200.0, 322.0, 85.0, 71.0),
+            (b.dpad_right, 72.0, 322.0, 85.0, 71.0),
+        ];
+        for (on, x, y, w, h) in dpad_arms {
+            if on {
+                let p = Path::rounded_rectangle(
+                    Point::new(x, y),
+                    Size::new(w, h),
+                    Radius::new(20.0),
+                );
+                frame.fill(&p, accent);
+            }
+        }
 
-        let l1 = Path::rounded_rectangle(
-            Point::new(70.0, 38.0),
-            Size::new(46.0, 12.0),
-            Radius::new(5.0),
-        );
-        frame.fill(&l1, dim(pick(active, well, buttons.l1)));
-        let r1 = Path::rounded_rectangle(
-            Point::new(284.0, 38.0),
-            Size::new(46.0, 12.0),
-            Radius::new(5.0),
-        );
-        frame.fill(&r1, dim(pick(active, well, buttons.r1)));
+        // L1 / R1 — approximated by overlaying a thin curved-rectangle path roughly under the SVG l1/r1.
+        if b.l1 {
+            frame.fill(&l1_path(), accent);
+        }
+        if b.r1 {
+            frame.fill(&r1_path(), accent);
+        }
 
-        draw_trigger(&mut frame, Point::new(70.0, 22.0), self.state.l2, well, active, dim);
-        draw_trigger(&mut frame, Point::new(284.0, 22.0), self.state.r2, well, active, dim);
+        // L2 / R2 analog: draw a fill bar inside the L2/R2 trigger region (top of horns).
+        if self.state.l2 > 0.01 {
+            frame.fill(&l2_fill(self.state.l2), accent);
+        }
+        if self.state.r2 > 0.01 {
+            frame.fill(&r2_fill(self.state.r2), accent);
+        }
 
-        draw_dpad(&mut frame, Point::new(110.0, 115.0), buttons, well, active, dim);
+        // Create / Options pills (the svg paths are tilted ovals).
+        if b.select {
+            frame.fill(
+                &Path::rounded_rectangle(
+                    Point::new(255.0, 197.0),
+                    Size::new(30.0, 55.0),
+                    Radius::new(14.0),
+                ),
+                accent,
+            );
+        }
+        if b.start {
+            frame.fill(
+                &Path::rounded_rectangle(
+                    Point::new(832.0, 197.0),
+                    Size::new(30.0, 55.0),
+                    Radius::new(14.0),
+                ),
+                accent,
+            );
+        }
 
-        draw_face_buttons(
+        // Mute pill
+        // (no gilrs button — leave as outline only)
+
+        // Sticks: outer well already drawn by SVG. Draw moving thumb cap.
+        draw_stick_cap(
             &mut frame,
-            Point::new(290.0, 115.0),
-            buttons,
-            well,
-            active,
-            muted_text,
-            dim,
-        );
-
-        draw_stick(
-            &mut frame,
-            Point::new(165.0, 145.0),
+            Point::new(351.764, 528.548),
             self.state.left_stick,
-            buttons.l3,
-            well,
-            outline,
-            active,
-            dim,
+            b.l3,
+            line,
+            accent,
         );
-        draw_stick(
+        draw_stick_cap(
             &mut frame,
-            Point::new(235.0, 145.0),
+            Point::new(763.456, 528.548),
             self.state.right_stick,
-            buttons.r3,
-            well,
-            outline,
-            active,
-            dim,
+            b.r3,
+            line,
+            accent,
         );
 
-        let create = Path::rounded_rectangle(
-            Point::new(130.0, 64.0),
-            Size::new(14.0, 8.0),
-            Radius::new(3.0),
-        );
-        frame.fill(&create, dim(pick(active, well, buttons.select)));
-        let options = Path::rounded_rectangle(
-            Point::new(256.0, 64.0),
-            Size::new(14.0, 8.0),
-            Radius::new(3.0),
-        );
-        frame.fill(&options, dim(pick(active, well, buttons.start)));
-
-        let ps = Path::circle(Point::new(200.0, 130.0), 6.0);
-        frame.fill(&ps, dim(pick(active, well, buttons.mode)));
+        // PS button highlight
+        if b.mode {
+            // The PS logo path bounds ~ (520..588, 484..548).
+            let p = Path::rounded_rectangle(
+                Point::new(515.0, 480.0),
+                Size::new(80.0, 75.0),
+                Radius::new(38.0),
+            );
+            frame.fill(&p, Color { a: 0.55, ..accent });
+        }
 
         if !connected {
             let label = canvas::Text {
-                content: "no controller".into(),
-                position: Point::new(VIEW_W * 0.5, VIEW_H * 0.5),
+                content: "no controller detected".into(),
+                position: Point::new(VIEW_W * 0.5, VIEW_H - 30.0),
                 color: palette.background.base.text,
-                size: 16.0.into(),
+                size: 36.0.into(),
                 align_x: iced::widget::text::Alignment::Center,
                 align_y: iced::alignment::Vertical::Center,
                 ..canvas::Text::default()
@@ -148,136 +168,127 @@ impl<'a> Program<Message, Theme, Renderer> for Controller<'a> {
     }
 }
 
-fn pick(active: Color, inactive: Color, on: bool) -> Color {
-    if on {
-        active
-    } else {
-        inactive
-    }
+fn stroke(color: Color, width: f32) -> Stroke<'static> {
+    Stroke::default()
+        .with_color(color)
+        .with_width(width)
+        .with_line_cap(LineCap::Round)
+        .with_line_join(LineJoin::Round)
 }
 
-fn draw_trigger(
-    frame: &mut Frame,
-    top_left: Point,
-    value: f32,
-    well: Color,
-    active: Color,
-    dim: impl Fn(Color) -> Color,
-) {
-    let w = 46.0;
-    let h = 14.0;
-    let bg = Path::rounded_rectangle(top_left, Size::new(w, h), Radius::new(5.0));
-    frame.fill(&bg, dim(well));
+fn l1_path() -> Path {
+    // Mirrors SVG l1 path: M 122.514,180.513 c0.736,-29.244 151.654,-71.59 148.099,-18.465 ...
+    Path::new(|p| {
+        p.move_to(Point::new(122.514, 180.513));
+        p.bezier_curve_to(
+            Point::new(123.25, 151.269),
+            Point::new(274.168, 108.923),
+            Point::new(270.613, 162.048),
+        );
+        p.bezier_curve_to(
+            Point::new(261.095, 158.651),
+            Point::new(249.051, 157.681),
+            Point::new(234.386, 159.228),
+        );
+        p.bezier_curve_to(
+            Point::new(194.994, 163.382),
+            Point::new(157.163, 170.645),
+            Point::new(122.514, 180.513),
+        );
+        p.close();
+    })
+}
+
+fn r1_path() -> Path {
+    Path::new(|p| {
+        p.move_to(Point::new(995.675, 180.421));
+        p.bezier_curve_to(
+            Point::new(994.939, 151.177),
+            Point::new(844.021, 108.831),
+            Point::new(847.576, 161.956),
+        );
+        p.bezier_curve_to(
+            Point::new(857.094, 158.559),
+            Point::new(869.138, 157.589),
+            Point::new(883.803, 159.136),
+        );
+        p.bezier_curve_to(
+            Point::new(923.195, 163.29),
+            Point::new(961.026, 170.553),
+            Point::new(995.675, 180.421),
+        );
+        p.close();
+    })
+}
+
+fn l2_fill(value: f32) -> Path {
+    // SVG l2: M 252.212,116.785 l-114.214,0 c-12.312,0 1.248,-110.916 78.919,-110.916 c37.32,-0 51.81,110.916 35.295,110.916 Z
+    // We draw an analog fill from bottom (y=116.785) upward proportionally.
     let v = value.clamp(0.0, 1.0);
-    if v > 0.001 {
-        let filled_w = w * v;
-        let fill = Path::rounded_rectangle(top_left, Size::new(filled_w, h), Radius::new(5.0));
-        frame.fill(&fill, dim(active));
-    }
+    let h = 110.916 * v;
+    let y_top = 116.785 - h;
+    Path::new(|p| {
+        p.move_to(Point::new(138.0, 116.785));
+        p.line_to(Point::new(252.212, 116.785));
+        p.line_to(Point::new(252.212, y_top));
+        p.line_to(Point::new(138.0, y_top));
+        p.close();
+    })
 }
 
-fn draw_dpad(
-    frame: &mut Frame,
-    center: Point,
-    b: &crate::pad::ButtonSet,
-    well: Color,
-    active: Color,
-    dim: impl Fn(Color) -> Color,
-) {
-    let arm = 14.0;
-    let thick = 12.0;
-    let radius = Radius::new(3.0);
-    let up = Path::rounded_rectangle(
-        Point::new(center.x - thick / 2.0, center.y - arm - thick / 2.0),
-        Size::new(thick, arm),
-        radius,
-    );
-    let down = Path::rounded_rectangle(
-        Point::new(center.x - thick / 2.0, center.y + thick / 2.0),
-        Size::new(thick, arm),
-        radius,
-    );
-    let left = Path::rounded_rectangle(
-        Point::new(center.x - arm - thick / 2.0, center.y - thick / 2.0),
-        Size::new(arm, thick),
-        radius,
-    );
-    let right = Path::rounded_rectangle(
-        Point::new(center.x + thick / 2.0, center.y - thick / 2.0),
-        Size::new(arm, thick),
-        radius,
-    );
-    let hub = Path::rectangle(
-        Point::new(center.x - thick / 2.0, center.y - thick / 2.0),
-        Size::new(thick, thick),
-    );
-    frame.fill(&up, dim(pick(active, well, b.dpad_up)));
-    frame.fill(&down, dim(pick(active, well, b.dpad_down)));
-    frame.fill(&left, dim(pick(active, well, b.dpad_left)));
-    frame.fill(&right, dim(pick(active, well, b.dpad_right)));
-    frame.fill(&hub, dim(well));
+fn r2_fill(value: f32) -> Path {
+    let v = value.clamp(0.0, 1.0);
+    let h = 110.916 * v;
+    let y_top = 116.785 - h;
+    Path::new(|p| {
+        p.move_to(Point::new(866.471, 116.785));
+        p.line_to(Point::new(980.685, 116.785));
+        p.line_to(Point::new(980.685, y_top));
+        p.line_to(Point::new(866.471, y_top));
+        p.close();
+    })
 }
 
-fn draw_face_buttons(
-    frame: &mut Frame,
-    center: Point,
-    b: &crate::pad::ButtonSet,
-    well: Color,
-    active: Color,
-    text_color: Color,
-    dim: impl Fn(Color) -> Color,
-) {
-    let r = 9.0;
-    let off = 16.0;
-    let positions = [
-        (Point::new(center.x, center.y - off), b.north, "△"),
-        (Point::new(center.x + off, center.y), b.east, "○"),
-        (Point::new(center.x, center.y + off), b.south, "×"),
-        (Point::new(center.x - off, center.y), b.west, "□"),
-    ];
-    for (p, on, glyph) in positions {
-        let path = Path::circle(p, r);
-        frame.fill(&path, dim(pick(active, well, on)));
-        let label = canvas::Text {
-            content: glyph.to_string(),
-            position: p,
-            color: text_color,
-            size: 11.0.into(),
-            align_x: iced::widget::text::Alignment::Center,
-            align_y: iced::alignment::Vertical::Center,
-            ..canvas::Text::default()
-        };
-        frame.fill_text(label);
-    }
-}
-
-fn draw_stick(
+fn draw_stick_cap(
     frame: &mut Frame,
     center: Point,
     axis: (f32, f32),
     pressed: bool,
-    well: Color,
-    outline: Color,
-    active: Color,
-    dim: impl Fn(Color) -> Color,
+    line: Color,
+    accent: Color,
 ) {
-    let outer = 18.0;
-    let inner = 12.0;
-    let travel = 6.0;
-    let well_path = Path::circle(center, outer);
-    frame.fill(&well_path, dim(well));
-    frame.stroke(
-        &well_path,
-        Stroke::default().with_color(dim(outline)).with_width(1.0),
-    );
-    let cap = Point::new(center.x + axis.0 * travel, center.y + axis.1 * travel);
-    let cap_path = Path::circle(cap, inner);
-    frame.fill(&cap_path, dim(pick(active, outline, pressed)));
+    let inner_r = 57.193;
+    let travel = 30.0;
+    let cap_center = Point::new(center.x + axis.0 * travel, center.y + axis.1 * travel);
+    let cap = Path::circle(cap_center, inner_r);
+
+    let fill = if pressed {
+        accent
+    } else {
+        Color { a: 0.85, ..Color::from_rgb(0.12, 0.12, 0.12) }
+    };
+    frame.fill(&cap, fill);
+    frame.stroke(&cap, stroke(line, 3.5));
+    // Small accent ring when moved.
+    let moved = axis.0.abs() > 0.03 || axis.1.abs() > 0.03;
+    if moved && !pressed {
+        let ring = Path::circle(cap_center, inner_r - 4.0);
+        frame.stroke(&ring, stroke(Color { a: 0.6, ..accent }, 2.0));
+    }
 }
 
 pub fn view<'a>(state: &'a PadState) -> Element<'a, Message> {
-    canvas::Canvas::new(Controller { state })
+    let body: Element<'a, Message> = svg(svg::Handle::from_memory(BODY_SVG))
         .width(Length::Fill)
-        .height(Length::Fixed(220.0))
+        .height(Length::Fill)
+        .into();
+    let overlay: Element<'a, Message> = canvas::Canvas::new(Highlights { state })
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .into();
+
+    iced::widget::container(stack![body, overlay])
+        .width(Length::Fill)
+        .height(Length::Fixed(PANEL_HEIGHT))
         .into()
 }

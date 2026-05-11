@@ -6,7 +6,7 @@ license = "MIT"
 description = "iced GUI wrapper around dualsensectl."
 
 [dependencies]
-iced = { version = "0.14", features = ["tokio", "advanced", "canvas"] }
+iced = { version = "0.14", features = ["tokio", "advanced", "canvas", "svg"] }
 iced_aw = { version = "0.14", default-features = false, features = [
   "color_picker",
 ] }
