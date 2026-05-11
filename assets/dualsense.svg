@@ -6,6 +6,12 @@
     <rect x="847.313" y="341.648" width="32.865" height="32.865" style="fill:none;stroke:#cccccc;stroke-width:4px;"/>
     <path d="M934.079,271.403l20.206,33.355l-40.411,-0l20.205,-33.355Z" style="fill:none;stroke:#cccccc;stroke-width:4px;"/>
     <circle cx="1004.08" cy="358.08" r="19.1" style="fill:none;stroke:#cccccc;stroke-width:4px;"/>
+    <defs>
+        <clipPath id="l2-clip"><rect x="0" y="__L2_CLIP_Y__" width="1117" height="__L2_CLIP_H__"/></clipPath>
+        <clipPath id="r2-clip"><rect x="0" y="__R2_CLIP_Y__" width="1117" height="__R2_CLIP_H__"/></clipPath>
+    </defs>
+    <path d="M866.471,116.785l114.214,0c12.312,0 -1.248,-110.916 -78.919,-110.916c-37.32,-0 -51.81,110.916 -35.295,110.916Z" style="__STYLE_R2_FILL__" clip-path="url(#r2-clip)"/>
+    <path d="M252.212,116.785l-114.214,0c-12.312,0 1.248,-110.916 78.919,-110.916c37.32,-0 51.81,110.916 35.295,110.916Z" style="__STYLE_L2_FILL__" clip-path="url(#l2-clip)"/>
     <path id="r2" d="M866.471,116.785l114.214,0c12.312,0 -1.248,-110.916 -78.919,-110.916c-37.32,-0 -51.81,110.916 -35.295,110.916Z" style="__STYLE_R2__"/>
     <path id="l2" d="M252.212,116.785l-114.214,0c-12.312,0 1.248,-110.916 78.919,-110.916c37.32,-0 51.81,110.916 35.295,110.916Z" style="__STYLE_L2__"/>
     <g id="dpad-up">

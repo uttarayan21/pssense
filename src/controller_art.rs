@@ -26,6 +26,9 @@ fn style_for(active: bool, connected: bool) -> &'static str {
     }
 }
 
+const TRIGGER_TOP: f32 = 5.869;
+const TRIGGER_BOTTOM: f32 = 116.785;
+
 fn render_svg(state: &PadState) -> Vec<u8> {
     let b = &state.buttons;
     let c = state.connected;
@@ -34,6 +37,23 @@ fn render_svg(state: &PadState) -> Vec<u8> {
         (false, _) => PS_FILL_DIM,
         (true, false) => PS_FILL_OFF,
         (true, true) => PS_FILL_ON,
+    };
+
+    let trigger_height = TRIGGER_BOTTOM - TRIGGER_TOP;
+    let l2_h = trigger_height * state.l2.clamp(0.0, 1.0);
+    let l2_y = TRIGGER_BOTTOM - l2_h;
+    let r2_h = trigger_height * state.r2.clamp(0.0, 1.0);
+    let r2_y = TRIGGER_BOTTOM - r2_h;
+
+    let trigger_fill_l = if c && state.l2 > 0.001 {
+        "fill:#5cb6ff;stroke:none;"
+    } else {
+        "fill:none;stroke:none;"
+    };
+    let trigger_fill_r = if c && state.r2 > 0.001 {
+        "fill:#5cb6ff;stroke:none;"
+    } else {
+        "fill:none;stroke:none;"
     };
 
     TEMPLATE
@@ -49,6 +69,12 @@ fn render_svg(state: &PadState) -> Vec<u8> {
         .replace("__STYLE_R1__", style_for(b.r1, c))
         .replace("__STYLE_L2__", style_for(false, c))
         .replace("__STYLE_R2__", style_for(false, c))
+        .replace("__STYLE_L2_FILL__", trigger_fill_l)
+        .replace("__STYLE_R2_FILL__", trigger_fill_r)
+        .replace("__L2_CLIP_Y__", &format!("{l2_y:.3}"))
+        .replace("__L2_CLIP_H__", &format!("{l2_h:.3}"))
+        .replace("__R2_CLIP_Y__", &format!("{r2_y:.3}"))
+        .replace("__R2_CLIP_H__", &format!("{r2_h:.3}"))
         .replace("__STYLE_CREATE__", style_for(b.select, c))
         .replace("__STYLE_OPTIONS__", style_for(b.start, c))
         .replace("__STYLE_PS_FILL__", ps_fill)
@@ -93,14 +119,6 @@ impl<'a> Program<Message, Theme, Renderer> for Highlights<'a> {
 
         let b = &self.state.buttons;
 
-        // Analog trigger fills (clip to trigger shapes via rectangle masks).
-        if self.state.l2 > 0.01 {
-            frame.fill(&l2_fill(self.state.l2), accent);
-        }
-        if self.state.r2 > 0.01 {
-            frame.fill(&r2_fill(self.state.r2), accent);
-        }
-
         // Stick caps — translate with axis input.
         draw_stick_cap(
             &mut frame,
@@ -142,32 +160,6 @@ fn stroke(color: Color, width: f32) -> Stroke<'static> {
         .with_width(width)
         .with_line_cap(LineCap::Round)
         .with_line_join(LineJoin::Round)
-}
-
-fn l2_fill(value: f32) -> Path {
-    let v = value.clamp(0.0, 1.0);
-    let h = 110.916 * v;
-    let y_top = 116.785 - h;
-    Path::new(|p| {
-        p.move_to(Point::new(138.0, 116.785));
-        p.line_to(Point::new(252.212, 116.785));
-        p.line_to(Point::new(252.212, y_top));
-        p.line_to(Point::new(138.0, y_top));
-        p.close();
-    })
-}
-
-fn r2_fill(value: f32) -> Path {
-    let v = value.clamp(0.0, 1.0);
-    let h = 110.916 * v;
-    let y_top = 116.785 - h;
-    Path::new(|p| {
-        p.move_to(Point::new(866.471, 116.785));
-        p.line_to(Point::new(980.685, 116.785));
-        p.line_to(Point::new(980.685, y_top));
-        p.line_to(Point::new(866.471, y_top));
-        p.close();
-    })
 }
 
 fn draw_stick_cap(
