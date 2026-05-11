@@ -6,8 +6,17 @@ license = "MIT"
 description = "iced GUI wrapper around dualsensectl."
 
 [dependencies]
-iced = { version = "0.13", features = ["tokio", "advanced"] }
-tokio = { version = "1", features = ["process", "io-util", "rt-multi-thread", "macros"] }
+iced = { version = "0.14", features = ["tokio", "advanced", "canvas"] }
+iced_aw = { version = "0.14", default-features = false, features = [
+  "color_picker",
+] }
+iced_fonts = { version = "0.3", features = [] }
+tokio = { version = "1", features = [
+  "process",
+  "io-util",
+  "rt-multi-thread",
+  "macros",
+] }
 error-stack = "0.7"
 thiserror = "2.0"
 tracing = "0.1"

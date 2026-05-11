@@ -1,8 +1,9 @@
 use iced::widget::{
-    button, checkbox, column, container, horizontal_rule, pick_list, row, scrollable, slider,
-    text, Space,
+    button, checkbox, column, container, pick_list, row, rule, scrollable, slider, text, Space,
 };
 use iced::{Color, Element, Length, Task, Theme};
+use iced_aw::color_picker;
+use std::time::Duration;
 
 use crate::dsctl::{self, Battery, Device, Info};
 use crate::trigger::{Trigger, TriggerKind, TriggerParams};
@@ -102,11 +103,12 @@ pub enum Message {
     InfoLoaded(Result<Info, String>),
 
     LightbarToggle(bool),
-    LightbarRed(u8),
-    LightbarGreen(u8),
-    LightbarBlue(u8),
+    LightbarColorPick,
+    LightbarColorCancel,
+    LightbarColorSubmit(Color),
     LightbarBrightness(u8),
     ApplyLightbar,
+    LightbarTick(u64),
 
     PlayerLeds(u8),
     LedBrightness(u8),
@@ -122,11 +124,13 @@ pub enum Message {
     AttenRumble(u8),
     AttenTrigger(u8),
     ApplyAttenuation,
+    AttenuationTick(u64),
 
     TriggerTargetChanged(Trigger),
     TriggerKindChanged(TriggerKind),
     TriggerParamChanged(TriggerParamField, u8),
     ApplyTrigger,
+    TriggerTick(u64),
 
     PowerOff,
 
@@ -189,9 +193,17 @@ pub struct App {
     trigger_target: Trigger,
     trigger_params: TriggerParams,
 
+    lightbar_gen: u64,
+    attenuation_gen: u64,
+    trigger_gen: u64,
+
+    show_color_picker: bool,
+
     status: String,
     busy: bool,
 }
+
+const DEBOUNCE_MS: u64 = 200;
 
 impl App {
     pub fn new() -> (Self, Task<Message>) {
@@ -216,6 +228,10 @@ impl App {
             atten_trigger: 0,
             trigger_target: Trigger::Both,
             trigger_params: TriggerParams::default(),
+            lightbar_gen: 0,
+            attenuation_gen: 0,
+            trigger_gen: 0,
+            show_color_picker: false,
             status: String::new(),
             busy: false,
         };
@@ -299,29 +315,34 @@ impl App {
                     if on { "on".into() } else { "off".into() },
                 ])
             }
-            Message::LightbarRed(v) => {
-                self.lightbar_r = v;
+            Message::LightbarColorPick => {
+                self.show_color_picker = true;
                 Task::none()
             }
-            Message::LightbarGreen(v) => {
-                self.lightbar_g = v;
+            Message::LightbarColorCancel => {
+                self.show_color_picker = false;
                 Task::none()
             }
-            Message::LightbarBlue(v) => {
-                self.lightbar_b = v;
-                Task::none()
+            Message::LightbarColorSubmit(c) => {
+                self.show_color_picker = false;
+                let [r, g, b, _] = c.into_rgba8();
+                self.lightbar_r = r;
+                self.lightbar_g = g;
+                self.lightbar_b = b;
+                self.apply_lightbar()
             }
             Message::LightbarBrightness(v) => {
                 self.lightbar_brightness = v;
-                Task::none()
+                self.debounce_lightbar()
             }
-            Message::ApplyLightbar => self.spawn(vec![
-                "lightbar".into(),
-                self.lightbar_r.to_string(),
-                self.lightbar_g.to_string(),
-                self.lightbar_b.to_string(),
-                self.lightbar_brightness.to_string(),
-            ]),
+            Message::ApplyLightbar => self.apply_lightbar(),
+            Message::LightbarTick(token) => {
+                if token == self.lightbar_gen {
+                    self.apply_lightbar()
+                } else {
+                    Task::none()
+                }
+            }
             Message::PlayerLeds(n) => {
                 self.player_leds = n;
                 self.spawn(vec!["player-leds".into(), n.to_string()])
@@ -358,24 +379,27 @@ impl App {
             }
             Message::AttenRumble(v) => {
                 self.atten_rumble = v;
-                Task::none()
+                self.debounce_attenuation()
             }
             Message::AttenTrigger(v) => {
                 self.atten_trigger = v;
-                Task::none()
+                self.debounce_attenuation()
             }
-            Message::ApplyAttenuation => self.spawn(vec![
-                "attenuation".into(),
-                self.atten_rumble.to_string(),
-                self.atten_trigger.to_string(),
-            ]),
+            Message::ApplyAttenuation => self.apply_attenuation(),
+            Message::AttenuationTick(token) => {
+                if token == self.attenuation_gen {
+                    self.apply_attenuation()
+                } else {
+                    Task::none()
+                }
+            }
             Message::TriggerTargetChanged(t) => {
                 self.trigger_target = t;
-                Task::none()
+                self.debounce_trigger()
             }
             Message::TriggerKindChanged(k) => {
                 self.trigger_params.kind = k;
-                Task::none()
+                self.debounce_trigger()
             }
             Message::TriggerParamChanged(field, v) => {
                 let p = &mut self.trigger_params;
@@ -405,11 +429,15 @@ impl App {
                     F::VibAmp => p.vib_amp = v,
                     F::VibFreq => p.vib_freq = v,
                 }
-                Task::none()
+                self.debounce_trigger()
             }
-            Message::ApplyTrigger => {
-                let args = self.trigger_params.to_args(self.trigger_target);
-                self.spawn(args)
+            Message::ApplyTrigger => self.apply_trigger(),
+            Message::TriggerTick(token) => {
+                if token == self.trigger_gen {
+                    self.apply_trigger()
+                } else {
+                    Task::none()
+                }
             }
             Message::PowerOff => self.spawn(vec!["power-off".into()]),
             Message::CmdDone(Ok(s)) => {
@@ -440,7 +468,7 @@ impl App {
             )
             .placeholder("(none)"),
             button("Refresh").on_press(Message::RefreshDevices),
-            Space::with_width(Length::Fill),
+            Space::new().width(Length::Fill),
             text(self.battery_label()),
             button("↻").on_press(Message::RefreshBattery),
         ]
@@ -468,23 +496,23 @@ impl App {
 
         let body = column![
             header,
-            horizontal_rule(2),
+            rule::horizontal(2),
             info,
-            horizontal_rule(2),
+            rule::horizontal(2),
             lights,
-            horizontal_rule(2),
+            rule::horizontal(2),
             leds,
-            horizontal_rule(2),
+            rule::horizontal(2),
             mic,
-            horizontal_rule(2),
+            rule::horizontal(2),
             audio,
-            horizontal_rule(2),
+            rule::horizontal(2),
             haptics,
-            horizontal_rule(2),
+            rule::horizontal(2),
             triggers,
-            horizontal_rule(2),
+            rule::horizontal(2),
             danger,
-            horizontal_rule(2),
+            rule::horizontal(2),
             status,
         ]
         .spacing(10)
@@ -506,6 +534,44 @@ impl App {
         )
     }
 
+    fn apply_lightbar(&mut self) -> Task<Message> {
+        self.spawn(vec![
+            "lightbar".into(),
+            self.lightbar_r.to_string(),
+            self.lightbar_g.to_string(),
+            self.lightbar_b.to_string(),
+            self.lightbar_brightness.to_string(),
+        ])
+    }
+
+    fn apply_attenuation(&mut self) -> Task<Message> {
+        self.spawn(vec![
+            "attenuation".into(),
+            self.atten_rumble.to_string(),
+            self.atten_trigger.to_string(),
+        ])
+    }
+
+    fn apply_trigger(&mut self) -> Task<Message> {
+        let args = self.trigger_params.to_args(self.trigger_target);
+        self.spawn(args)
+    }
+
+    fn debounce_lightbar(&mut self) -> Task<Message> {
+        self.lightbar_gen = self.lightbar_gen.wrapping_add(1);
+        debounce_tick(self.lightbar_gen, Message::LightbarTick)
+    }
+
+    fn debounce_attenuation(&mut self) -> Task<Message> {
+        self.attenuation_gen = self.attenuation_gen.wrapping_add(1);
+        debounce_tick(self.attenuation_gen, Message::AttenuationTick)
+    }
+
+    fn debounce_trigger(&mut self) -> Task<Message> {
+        self.trigger_gen = self.trigger_gen.wrapping_add(1);
+        debounce_tick(self.trigger_gen, Message::TriggerTick)
+    }
+
     fn battery_label(&self) -> String {
         match &self.battery {
             Some(b) => format!("Battery: {}% ({})", b.level, b.state),
@@ -516,7 +582,7 @@ impl App {
     fn info_section(&self) -> Element<'_, Message> {
         let header = row![
             text("Firmware").size(18),
-            Space::with_width(Length::Fill),
+            Space::new().width(Length::Fill),
             button("Refresh").on_press(Message::RefreshInfo),
         ]
         .align_y(iced::Alignment::Center);
@@ -537,46 +603,52 @@ impl App {
     }
 
     fn lightbar_section(&self) -> Element<'_, Message> {
-        let swatch = container(Space::with_width(Length::Fixed(64.0)))
-            .height(Length::Fixed(24.0))
-            .style(move |_| container::Style {
-                background: Some(iced::Background::Color(Color::from_rgba8(
-                    self.lightbar_r,
-                    self.lightbar_g,
-                    self.lightbar_b,
-                    self.lightbar_brightness as f32 / 255.0,
-                ))),
-                border: iced::Border {
-                    color: Color::from_rgb8(0x44, 0x44, 0x44),
-                    width: 1.0,
-                    radius: 4.0.into(),
-                },
-                ..container::Style::default()
-            });
+        let current = Color::from_rgb8(self.lightbar_r, self.lightbar_g, self.lightbar_b);
+
+        let swatch_btn = button(
+            container(Space::new().width(Length::Fixed(96.0)).height(Length::Fixed(24.0)))
+                .style(move |_| container::Style {
+                    background: Some(iced::Background::Color(current)),
+                    border: iced::Border {
+                        color: Color::from_rgb8(0x44, 0x44, 0x44),
+                        width: 1.0,
+                        radius: 4.0.into(),
+                    },
+                    ..container::Style::default()
+                }),
+        )
+        .on_press(Message::LightbarColorPick)
+        .padding(2);
+
+        let picker = color_picker(
+            self.show_color_picker,
+            current,
+            swatch_btn,
+            Message::LightbarColorCancel,
+            Message::LightbarColorSubmit,
+        );
 
         column![
             row![
                 text("Lightbar").size(18),
-                Space::with_width(Length::Fill),
-                checkbox("Enabled", self.lightbar_on).on_toggle(Message::LightbarToggle),
+                Space::new().width(Length::Fill),
+                checkbox(self.lightbar_on).label("Enabled").on_toggle(Message::LightbarToggle),
             ]
             .align_y(iced::Alignment::Center),
-            slider_row("R", self.lightbar_r, 0..=255, Message::LightbarRed),
-            slider_row("G", self.lightbar_g, 0..=255, Message::LightbarGreen),
-            slider_row("B", self.lightbar_b, 0..=255, Message::LightbarBlue),
+            row![
+                text("Color").width(Length::Fixed(120.0)),
+                picker,
+                Space::new().width(Length::Fill),
+                button("Apply color").on_press(Message::ApplyLightbar),
+            ]
+            .spacing(8)
+            .align_y(iced::Alignment::Center),
             slider_row(
                 "Brightness",
                 self.lightbar_brightness,
                 0..=255,
                 Message::LightbarBrightness
             ),
-            row![
-                swatch,
-                Space::with_width(Length::Fill),
-                button("Apply color").on_press(Message::ApplyLightbar),
-            ]
-            .spacing(8)
-            .align_y(iced::Alignment::Center),
         ]
         .spacing(6)
         .into()
@@ -606,8 +678,8 @@ impl App {
         column![
             row![
                 text("Microphone").size(18),
-                Space::with_width(Length::Fill),
-                checkbox("Enabled", self.mic_on).on_toggle(Message::MicToggle),
+                Space::new().width(Length::Fill),
+                checkbox(self.mic_on).label("Enabled").on_toggle(Message::MicToggle),
             ]
             .align_y(iced::Alignment::Center),
             row![
@@ -667,7 +739,7 @@ impl App {
             slider_row("Rumble", self.atten_rumble, 0..=7, Message::AttenRumble),
             slider_row("Trigger", self.atten_trigger, 0..=7, Message::AttenTrigger),
             row![
-                Space::with_width(Length::Fill),
+                Space::new().width(Length::Fill),
                 button("Apply attenuation").on_press(Message::ApplyAttenuation),
             ],
         ]
@@ -685,7 +757,7 @@ impl App {
                     Some(self.trigger_target),
                     Message::TriggerTargetChanged
                 ),
-                Space::with_width(Length::Fixed(20.0)),
+                Space::new().width(Length::Fixed(20.0)),
                 text("Mode").width(Length::Fixed(60.0)),
                 pick_list(
                     TriggerKind::ALL.as_slice(),
@@ -762,7 +834,7 @@ impl App {
 
         col.push(
             row![
-                Space::with_width(Length::Fill),
+                Space::new().width(Length::Fill),
                 button("Apply trigger").on_press(Message::ApplyTrigger),
             ]
             .spacing(8),
@@ -805,6 +877,16 @@ fn kv<'a>(label: &'a str, value: Option<&'a str>) -> Element<'a, Message> {
     ]
     .spacing(8)
     .into()
+}
+
+fn debounce_tick(token: u64, msg: impl Fn(u64) -> Message + Send + 'static) -> Task<Message> {
+    Task::perform(
+        async move {
+            tokio::time::sleep(Duration::from_millis(DEBOUNCE_MS)).await;
+            token
+        },
+        msg,
+    )
 }
 
 async fn load_devices() -> Result<Vec<Device>, String> {

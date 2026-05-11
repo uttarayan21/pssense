@@ -8,7 +8,8 @@ fn main() -> iced::Result {
         )
         .init();
 
-    iced::application(App::title, App::update, App::view)
+    iced::application(App::new, App::update, App::view)
+        .title(App::title)
         .theme(App::theme)
-        .run_with(App::new)
+        .run()
 }
